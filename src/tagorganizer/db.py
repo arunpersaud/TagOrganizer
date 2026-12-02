@@ -29,7 +29,7 @@ import sqlalchemy as sa
 from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError
 
-from . import paths
+from . import config, paths
 from .models import Tag, Item, ItemTagLink, ItemParentLink, Roll, roll_name
 from .scope import Scope
 from .widgets.tag_bar import Condition, Filters, is_reserved_name, parse_roll_name
@@ -647,7 +647,7 @@ def add_images(files, source: str = "") -> list[int]:
                 continue
             if roll is None:
                 roll = new_roll(session, source)
-            tmp = Item(uri=f_str, roll_id=roll.id)
+            tmp = Item(uri=f_str, roll_id=roll.id, media=config.media_kind(f_str))
             session.add(tmp)
             added.append(tmp)
             # also guard against the same path appearing twice in `files`:
@@ -667,7 +667,7 @@ def add_image(filename):
         if item_id := check_item_in_db(filename):
             logger.debug("item %s already in the database", filename)
             return item_id
-        tmp = Item(uri=str(filename))
+        tmp = Item(uri=str(filename), media=config.media_kind(filename))
         session.add(tmp)
         session.commit()
         return tmp.id
@@ -967,6 +967,8 @@ def condition_expression(
         return _duplicates()
     if kind == "missing_file":
         return Item.file_missing == sa.true()
+    if kind == "videos":
+        return Item.media == "video"
 
     if kind == "item_ids":
         _materialise_ids(session, value, id_table)
@@ -1019,6 +1021,8 @@ def filter_query(query, filter: Filters, session: Session):
         query = query.where(_duplicates())
     if filter.missing_file:
         query = query.where(Item.file_missing == sa.true())
+    if filter.videos:
+        query = query.where(Item.media == "video")
 
     # Filter by id set. Materialise ids in a temp table to avoid SQLite's
     # per-statement 32766 parameter limit. The temp table keeps ids out of

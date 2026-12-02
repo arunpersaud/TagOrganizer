@@ -39,6 +39,7 @@ RESERVED_TAGS = [
     "Unnamed faces",
     "Duplicates",
     "Missing file",
+    "Videos",
 ]
 
 # An import roll's label, "2024-04-15:2": the day it was imported and its id.
@@ -79,6 +80,7 @@ FLAG_CHIP_NAMES = {
     "unnamed_faces": "Unnamed faces",
     "duplicates": "Duplicates",
     "missing_file": "Missing file",
+    "videos": "Videos",
 }
 
 
@@ -197,6 +199,7 @@ class Filters:
     unnamed_faces: bool | None = False
     duplicates: bool | None = False
     missing_file: bool | None = False
+    videos: bool | None = False
     # The root of the tags that name people; see db._unnamed_faces.
     people_tag: str = "People"
     directories: list[Path] | None = None
@@ -228,6 +231,7 @@ class TagBar(QHBoxLayout):
             "Unnamed faces": SelectedBool(),
             "Duplicates": SelectedBool(),
             "Missing file": SelectedBool(),
+            "Videos": SelectedBool(),
         }
 
         # Chips the user has picked out, for grouping or removal. Held here
@@ -652,6 +656,7 @@ class TagBar(QHBoxLayout):
             "unnamed_faces": "Unnamed faces",
             "duplicates": "Duplicates",
             "missing_file": "Missing file",
+            "videos": "Videos",
             "item_ids": "Selection",
         }.get(condition.kind, condition.kind)
 
@@ -745,6 +750,7 @@ class TagBar(QHBoxLayout):
             unnamed_faces=self.bool["Unnamed faces"].value,
             duplicates=self.bool["Duplicates"].value,
             missing_file=self.bool["Missing file"].value,
+            videos=self.bool["Videos"].value,
             people_tag=self.main.config.get_people_tag(),
             directories=[self.main.config.photos, self.main.config.videos],
             item_ids=self.selected_ids.item_ids,

@@ -80,6 +80,7 @@ class TestF8ReservedTags:
             "Unnamed faces",
             "Duplicates",
             "Missing file",
+            "Videos",
         ]
         assert expected == RESERVED_TAGS, (
             f"RESERVED_TAGS mismatch: {RESERVED_TAGS} != {expected}"

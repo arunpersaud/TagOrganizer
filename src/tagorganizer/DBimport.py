@@ -30,7 +30,7 @@ from sqlalchemy import create_engine as sa_create_engine, text
 from sqlalchemy.exc import OperationalError
 from sqlmodel import Session, select
 
-from . import db
+from . import config, db
 from .models import Item, ItemTagLink
 
 logger = logging.getLogger(__name__)
@@ -219,7 +219,11 @@ def import_f_spot(filename: Path):
                     )
 
             # Create item with date from F-Spot timestamp
-            item = Item(uri=str(filename), roll_id=rolls[fspot_roll].id)
+            item = Item(
+                uri=str(filename),
+                roll_id=rolls[fspot_roll].id,
+                media=config.media_kind(filename),
+            )
             if time and time > 0:
                 try:
                     # Naive local time, as EXIF dates are read. A UTC value here

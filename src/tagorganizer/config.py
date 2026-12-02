@@ -66,6 +66,16 @@ VIDEO_SUFFIX = [
 ALL_SUFFIX = PHOTO_SUFFIX + VIDEO_SUFFIX
 
 
+def media_kind(path) -> str | None:
+    """ "photo" or "video" by file suffix, or None for anything else."""
+    suffix = Path(path).suffix.lower()
+    if suffix in PHOTO_SUFFIX:
+        return "photo"
+    if suffix in VIDEO_SUFFIX:
+        return "video"
+    return None
+
+
 class ProfileNotFoundError(Exception):
     """The requested profile is not defined in this config file.
 

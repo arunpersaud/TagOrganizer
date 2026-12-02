@@ -116,6 +116,9 @@ class Item(SQLModel, table=True):
     # The import that added this item. None for items added before rolls
     # existed: when those were imported is not known, so none is invented.
     roll_id: int | None = Field(default=None, foreign_key="roll.id", index=True)
+    # "photo" or "video", from the file suffix when the item is added. Stored
+    # so a query can ask for one kind without every caller re-deriving it.
+    media: str | None = Field(default=None, index=True)
 
     tags: list[Tag] = Relationship(back_populates="items", link_model=ItemTagLink)
 

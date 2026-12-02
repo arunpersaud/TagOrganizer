@@ -28,6 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tag list. Double-click one to see just that import. F-Spot imports keep
   F-Spot's rolls, and photos moved in from another profile arrive as a
   roll of their own. Photos added before this have no roll
+- The library records whether each item is a photo or a video, and a
+  "Videos" filter shows only the videos. Upgrading classifies the items
+  already there and renames any tag called "Videos" to "Videos (tag)"
 
 ### Changed
 - The face task, now "Detect Faces" in the Maintenance menu, records how
