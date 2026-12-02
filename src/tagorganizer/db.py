@@ -18,6 +18,7 @@ along with TagOrganizer. If not, see <https://www.gnu.org/licenses/>.
 
 """
 
+from datetime import datetime
 import logging
 import os
 from pathlib import Path
@@ -29,9 +30,9 @@ from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError
 
 from . import paths
-from .models import Tag, Item, ItemTagLink, ItemParentLink
+from .models import Tag, Item, ItemTagLink, ItemParentLink, Roll, roll_name
 from .scope import Scope
-from .widgets.tag_bar import RESERVED_TAGS, Condition, Filters
+from .widgets.tag_bar import Condition, Filters, is_reserved_name, parse_roll_name
 
 logger = logging.getLogger(__name__)
 
@@ -267,7 +268,7 @@ def rename_tag(tag_id: int, new_name: str) -> None:
         raise ValueError("a tag needs a name")
     # A tag under a filter chip's name could never be selected: the chip
     # always wins. Adding one is refused in the window; renaming is here.
-    if new_name.casefold() in {r.casefold() for r in RESERVED_TAGS}:
+    if is_reserved_name(new_name):
         raise ValueError(f"'{new_name}' is reserved for a built-in filter")
 
     with new_session() as session:
@@ -610,14 +611,31 @@ def set_parent_tag_by_id(child_id: int, parent_id: int | None) -> None:
     _store_parent(child_id, parent_id)
 
 
-def add_images(files) -> list[int]:
+def new_roll(session, source: str = "", time: datetime | None = None) -> Roll:
+    """Start a roll in session, flushed so that its id is known.
+
+    The caller commits, together with the items that go into it: a roll is
+    only worth keeping alongside its photos.
+    """
+    roll = Roll(time=time or datetime.now(), source=source)
+    session.add(roll)
+    session.flush()
+    return roll
+
+
+def add_images(files, source: str = "") -> list[int]:
     """Add multiple images to the database in a single session.
 
     Pre-loads existing URIs to avoid nested session calls. Skips duplicates,
     including a path repeated within `files`. Returns the ids of the items it
     created, in `files` order, so an import can run its tasks on just those.
+
+    Everything added goes into one new roll, described by source. An import
+    that adds nothing leaves no roll behind: an empty roll is only clutter
+    in the list of imports.
     """
     added = []
+    roll = None
     with new_session() as session:
         # Pre-load all existing URIs in a single query
         existing_uris = set(session.exec(select(Item.uri)).all())
@@ -627,7 +645,9 @@ def add_images(files) -> list[int]:
             if f_str in existing_uris:
                 logger.debug("item %s already in the database", f)
                 continue
-            tmp = Item(uri=f_str)
+            if roll is None:
+                roll = new_roll(session, source)
+            tmp = Item(uri=f_str, roll_id=roll.id)
             session.add(tmp)
             added.append(tmp)
             # also guard against the same path appearing twice in `files`:
@@ -833,6 +853,46 @@ def get_all_tag_ids(tag_names: list[str]) -> list[int]:
         return list(_subtree_tag_ids(session, set(ids)))
 
 
+def _tag_expression(name: str):
+    """Photos carrying this tag or one below it - or, for a roll label, that roll.
+
+    A roll chip travels as a tag name rather than a kind of its own, so it
+    groups, ungroups and deletes like any tag chip with no extra plumbing.
+    That is safe because no tag may take a roll's name (is_reserved_name).
+    """
+    roll = parse_roll_name(name)
+    if roll is not None:
+        day, roll_id = roll
+        # Both parts must agree: a mistyped day matches nothing rather than
+        # showing whichever roll happens to have that id.
+        rolls = select(Roll.id).where(
+            Roll.id == roll_id, func.strftime("%Y-%m-%d", Roll.time) == day
+        )
+        return Item.roll_id.in_(rolls)
+
+    tag_ids = get_all_tag_ids([name])
+    subquery = (
+        select(ItemTagLink.item_id).where(ItemTagLink.tag_id.in_(tag_ids)).subquery()
+    )
+    return Item.id.in_(select(subquery.c.item_id))
+
+
+def get_rolls() -> list[tuple[str, int, str]]:
+    """(label, item count, source) of every roll, newest import first.
+
+    Rolls whose photos have all been deleted or moved away are left out:
+    choosing one could only ever show an empty grid.
+    """
+    with new_session() as session:
+        rows = session.exec(
+            select(Roll.id, Roll.time, Roll.source, func.count(Item.id))
+            .join(Item, Item.roll_id == Roll.id)
+            .group_by(Roll.id)
+            .order_by(Roll.time.desc(), Roll.id.desc())
+        ).all()
+    return [(roll_name(i, t), count, source) for i, t, source, count in rows]
+
+
 def _unnamed_faces(people_tag: str):
     """Photos with a face in them and no tag from the People tree.
 
@@ -878,13 +938,7 @@ def condition_expression(
     kind, value = condition.kind, condition.value
 
     if kind == "tag":
-        tag_ids = get_all_tag_ids([value])
-        subquery = (
-            select(ItemTagLink.item_id)
-            .where(ItemTagLink.tag_id.in_(tag_ids))
-            .subquery()
-        )
-        return Item.id.in_(select(subquery.c.item_id))
+        return _tag_expression(value)
 
     if kind == "start_date":
         return Item.date >= value
@@ -948,13 +1002,7 @@ def filter_query(query, filter: Filters, session: Session):
         # Each subquery checks: does this item have at least one link to this tag's hierarchy?
         # We AND them together so multi-tag filters use AND semantics.
         for tag_name in filter.tags:
-            tag_ids = get_all_tag_ids([tag_name])
-            subquery = (
-                select(ItemTagLink.item_id)
-                .where(ItemTagLink.tag_id.in_(tag_ids))
-                .subquery()
-            )
-            query = query.where(Item.id.in_(select(subquery.c.item_id)))
+            query = query.where(_tag_expression(tag_name))
 
     if filter.no_time:
         query = query.where(Item.date == sa.null())

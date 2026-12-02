@@ -19,6 +19,7 @@ along with TagOrganizer. If not, see <https://www.gnu.org/licenses/>.
 """
 
 import contextlib
+from datetime import datetime
 import logging
 import os
 from pathlib import Path
@@ -210,7 +211,12 @@ ITEM_COLUMNS = (
 )
 
 
-def move_items(session: Session, target_path: Path, item_ids: list[int]) -> MoveResult:
+def move_items(
+    session: Session,
+    target_path: Path,
+    item_ids: list[int],
+    source_label: str = "another profile",
+) -> MoveResult:
     """Move items to another profile's database, atomically.
 
     ATTACHes the target and performs the insert and the delete in one
@@ -224,6 +230,8 @@ def move_items(session: Session, target_path: Path, item_ids: list[int]) -> Move
     it was already there, so the delete removes the very row the insert
     skipped. Membership is therefore decided once, up front, and the insert and
     the delete both act on exactly that set of ids. Delete by id, never by uri.
+
+    source_label names where the photos came from, for the roll they arrive in.
     """
     target_path = Path(target_path)
     result = MoveResult()
@@ -332,15 +340,26 @@ def move_items(session: Session, target_path: Path, item_ids: list[int]) -> Move
 
         # Step 3: Insert the movable items into the target.
         # The target will assign new ids; we don't carry ids across databases.
+        # The same goes for rolls: the source's roll ids mean nothing there.
+        # Arriving in the target is that library's import of these photos, so
+        # they go into one new roll of its own, made in this same transaction.
+        cursor = raw_conn.cursor()
+        cursor.execute(
+            "INSERT INTO tgt.roll (time, source) VALUES (?, ?)",
+            (
+                datetime.now().strftime("%Y-%m-%d %H:%M:%S.%f"),
+                f"moved from {source_label}",
+            ),
+        )
+        roll_id = cursor.lastrowid
         for chunk in chunk_ids(movable):
             placeholders = ",".join("?" * len(chunk))
             insert_query = f"""
-                INSERT INTO tgt.item ({ITEM_COLUMNS})
-                SELECT {ITEM_COLUMNS} FROM main.item
+                INSERT INTO tgt.item ({ITEM_COLUMNS}, roll_id)
+                SELECT {ITEM_COLUMNS}, ? FROM main.item
                 WHERE id IN ({placeholders})
             """
-            cursor = raw_conn.cursor()
-            cursor.execute(insert_query, chunk)
+            cursor.execute(insert_query, [roll_id, *chunk])
 
         # Step 4: Remove tag and lineage links for moved items from source.
         # Tag rows remain in the source; only the links are removed. Lineage

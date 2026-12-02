@@ -10,6 +10,11 @@ from .tag_bar import RESERVED_TAGS
 
 logger = logging.getLogger(__name__)
 
+# Extra data on rows that are not tags. Qt.UserRole + 1 is what setData()
+# uses by default, and holds the tag id, so these sit above it.
+FILTER_NAME_ROLE = Qt.ItemDataRole.UserRole + 2
+HEADING_ROLE = Qt.ItemDataRole.UserRole + 3
+
 
 class CustomStandardItemModel(QStandardItemModel):
     """Reports drops with the tags that were dragged, not Qt's mime encoding.
@@ -119,6 +124,10 @@ class TagView(QTreeView):
             return
 
         tag_id = self.tag_model.itemFromIndex(index).data()
+        if tag_id is None:
+            # A built-in filter, the Imports heading or a roll: none of them is
+            # a tag, so there is nothing to remove from photos or delete.
+            return
         self.tag_menu = QMenu()
 
         remove_action = self.tag_menu.addAction("Remove from selected photos")
@@ -132,8 +141,12 @@ class TagView(QTreeView):
         self.tag_menu.exec(self.viewport().mapToGlobal(position))
 
     def select_tag(self, index: int):
-        tag_name = self.tag_model.itemFromIndex(index).text()
-        self.main.tag_bar.add_tag(tag_name)
+        item = self.tag_model.itemFromIndex(index)
+        if item.data(HEADING_ROLE):
+            return
+        # A roll's row shows its photo count too; the chip takes only its name.
+        name = item.data(FILTER_NAME_ROLE) or item.text()
+        self.main.tag_bar.add_tag(name)
 
     def delete_tag(self, tag_id: int):
         """Delete a tag from the whole library, after saying so and checking it.
@@ -216,3 +229,30 @@ class TagView(QTreeView):
 
         for tag in RESERVED_TAGS:
             self.add_tag(tag, background=Qt.lightGray)
+
+        self.add_rolls()
+
+    def add_rolls(self):
+        """List the imports under one heading, newest first.
+
+        Collapsed, as the tree starts: a long-used library has hundreds of
+        rolls, and they would push the tags out of sight. Neither the heading
+        nor a roll has a tag id, so the drag rules already refuse to move
+        them or drop tags onto them.
+        """
+        rolls = db.get_rolls()
+        if not rolls:
+            return
+        heading = QStandardItem("Imports")
+        heading.setEditable(False)
+        heading.setBackground(Qt.lightGray)
+        heading.setData(True, HEADING_ROLE)
+        for name, count, source in rolls:
+            row = QStandardItem(f"{name} ({count})")
+            row.setEditable(False)
+            row.setBackground(Qt.lightGray)
+            row.setData(name, FILTER_NAME_ROLE)
+            if source:
+                row.setToolTip(source)
+            heading.appendRow(row)
+        self.tag_model.appendRow(heading)

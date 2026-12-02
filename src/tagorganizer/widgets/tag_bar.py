@@ -18,6 +18,7 @@ along with TagOrganizer. If not, see <https://www.gnu.org/licenses/>.
 
 """
 
+import re
 from pathlib import Path
 
 from dataclasses import dataclass, field
@@ -39,6 +40,36 @@ RESERVED_TAGS = [
     "Duplicates",
     "Missing file",
 ]
+
+# An import roll's label, "2024-04-15:2": the day it was imported and its id.
+# A chip with such a name filters on that roll, so no tag may have one.
+ROLL_NAME = re.compile(r"^\s*(\d{4}-\d{2}-\d{2}):(\d+)\s*$")
+
+
+def parse_roll_name(name: str):
+    """(day, roll id) for a roll label, or None when name is not one.
+
+    The day is kept as the "YYYY-MM-DD" string it was written as. Both parts
+    are checked when filtering, so a mistyped date matches nothing rather
+    than quietly showing whichever roll has that id.
+    """
+    match = ROLL_NAME.match(name)
+    if match is None:
+        return None
+    return match.group(1), int(match.group(2))
+
+
+def is_reserved_name(name: str) -> bool:
+    """Is this name taken by a built-in filter or by the import rolls?
+
+    Compared case-insensitively because tag names are stored exactly as the
+    user typed them. An exact-match check would let "no gps" through and
+    create a real tag that collides with the filter button.
+    """
+    if parse_roll_name(name) is not None:
+        return True
+    return name.strip().casefold() in {r.casefold() for r in RESERVED_TAGS}
+
 
 # Condition kind -> the reserved chip that stands for it.
 FLAG_CHIP_NAMES = {
