@@ -167,6 +167,32 @@ TagOrganizer to the F-Spot database:
 This will add the photos, tags and links between photo and tags. It
 will keep the tag hierarchy intact.
 
+### AI access
+
+An AI assistant such as Claude Code can work with the library you have
+open, through MCP. The **AI** button at the left of the status bar shows
+the current level and changes it:
+
+- **Off** (at every start): nothing can connect
+- **Read-only**: the assistant can search, look at thumbnails, and select
+  photos for you to look at
+- **Read-write**: it can also tag photos, set or shift dates, set
+  locations, mark photos as made from others, and add new files it made
+  from your photos (only from the `derived` folder inside your photo
+  folder). It cannot delete or move anything, and it never changes a file
+
+"Connection details..." shows the command that connects Claude Code; run
+it once, the key is kept between runs. "New key" cuts off anything using
+the old one. Every change is listed under "AI changes..." and can be
+undone there; a value changed again since is left alone. The server
+listens on 127.0.0.1 only, on port 47615 unless `ai_port` is set in the
+config's DEFAULT section.
+
+Examples of what to ask: "select all photos from Yosemite taken between
+2010 and 2020", "select the photos with three people in them", "tag the
+selected photos Work", "the camera clock was an hour behind for the
+photos of import 2024-04-15:3, fix it".
+
 ## Planned features
 
 - Write a date or location set by hand into the file as well

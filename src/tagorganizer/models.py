@@ -89,6 +89,23 @@ class Roll(SQLModel, table=True):
         return roll_name(self.id, self.time)
 
 
+class AiAction(SQLModel, table=True):
+    """One change an AI assistant made through the MCP access, and how to undo it.
+
+    Every write tool records a row in the same transaction as its change, so
+    the activity log can never miss one. ``undo`` is JSON holding the values
+    the change replaced - the tag links it added, the dates it overwrote - and
+    is what Undo puts back.
+    """
+
+    id: int | None = Field(default=None, primary_key=True)
+    time: NaiveDatetime = Field(index=True)
+    tool: str
+    summary: str = Field(default="")
+    undo: str = Field(default="{}")
+    undone: bool = Field(default=False)
+
+
 def roll_name(roll_id: int, time) -> str:
     """The label a roll is shown and filtered by: "YYYY-MM-DD:id"."""
     return f"{time:%Y-%m-%d}:{roll_id}"

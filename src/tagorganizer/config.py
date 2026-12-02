@@ -37,6 +37,8 @@ logger = logging.getLogger(__name__)
 # Define the path to the config file
 config_dir = Path(platformdirs.user_config_dir(APP_NAME, APP_AUTHOR))
 default_config_file_path = config_dir / "config.ini"
+# Where AI access listens unless [DEFAULT] ai_port says otherwise.
+DEFAULT_AI_PORT = 47615
 
 PHOTO_SUFFIX = [
     ".jpg",
@@ -289,6 +291,19 @@ class ConfigManager:
         library, but how the user names it is a habit, not a library property.
         """
         return self.config.defaults().get("people_tag", "").strip() or "People"
+
+    def get_ai_port(self) -> int:
+        """The port AI access listens on, in [DEFAULT] like the other globals.
+
+        Fixed, so the command that connects an assistant stays valid from
+        one run to the next.
+        """
+        raw = self.config.defaults().get("ai_port", "").strip()
+        try:
+            port = int(raw)
+        except ValueError:
+            return DEFAULT_AI_PORT
+        return port if 0 <= port < 65536 else DEFAULT_AI_PORT
 
     def set_disabled_plugins(self, names) -> None:
         """Store the switched-off plugins and write the config out."""

@@ -22,6 +22,7 @@ dependencies = [
     "folium>=0.19.3",
     "hachoir>=3.3.0",
     "matplotlib>=3.10.0",
+    "mcp>=2.3",
     "more-itertools>=10.5.0",
     "numpy>=2.2.1",
     # 4.11 is the oldest release with cv2.FaceDetectorYN, which detect_faces.py
@@ -35,6 +36,7 @@ dependencies = [
     "qtpy>=2.4.2",
     # models.py types Item.date as NaiveDatetime, which 0.0.22 cannot map.
     "sqlmodel>=0.0.50",
+    "uvicorn>=0.30",
     "xxhash>=3.5.0",
 ]
 classifiers = [

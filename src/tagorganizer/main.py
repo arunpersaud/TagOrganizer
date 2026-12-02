@@ -70,6 +70,7 @@ from .widgets import (
     TagView,
     Timeline,
 )
+from .widgets.ai_access import AiAccess
 from .widgets.set_date_dialog import SetDateDialog
 from .widgets.tag_bar import is_reserved_name
 from .widgets.helper import (
@@ -243,6 +244,9 @@ class MainWindow(QMainWindow):
         self.setStatusBar(self.status_bar)
         self.numbers = [0, 0, 0]
         self.numbers_label = QLabel("View: 0 Selected: 0 Total: 0")
+        # Leftmost, so whether an AI assistant can get in is always in view.
+        self.ai_access = AiAccess(self)
+        self.status_bar.addWidget(self.ai_access.button)
         self.status_bar.addWidget(self.numbers_label)
 
         # Create a QLineEdit for tags
@@ -499,6 +503,7 @@ class MainWindow(QMainWindow):
             self.messages.add("A task is still stopping; close again in a moment.")
             event.ignore()
             return
+        self.ai_access.shutdown()
         super().closeEvent(event)
 
     def create_menu(self, menu: dict):

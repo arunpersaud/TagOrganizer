@@ -31,6 +31,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The library records whether each item is a photo or a video, and a
   "Videos" filter shows only the videos. Upgrading classifies the items
   already there and renames any tag called "Videos" to "Videos (tag)"
+- AI access over MCP, so an assistant such as Claude Code can work with
+  the open library: find photos by tags, dates, places, faces and more,
+  look at thumbnails, select photos for you, and - when allowed - tag them,
+  fix dates and places, and add files it made from your photos. The "AI"
+  button at the left of the status bar switches it between off, read-only
+  and read-write; it is off at every start. Every change is logged under
+  "AI changes..." and can be undone there. Files are never changed
 
 ### Changed
 - The face task, now "Detect Faces" in the Maintenance menu, records how
