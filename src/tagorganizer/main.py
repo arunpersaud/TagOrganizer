@@ -69,9 +69,9 @@ from .widgets import (
     TagBar,
     TagView,
     Timeline,
-    RESERVED_TAGS,
 )
 from .widgets.set_date_dialog import SetDateDialog
+from .widgets.tag_bar import is_reserved_name
 from .widgets.helper import (
     CommaCompleter,
     get_thumbnail_loader,
@@ -83,13 +83,8 @@ logger = logging.getLogger(__name__)
 
 
 def is_reserved_tag(name: str) -> bool:
-    """Is this name one of the internal filter buttons?
-
-    Compared case-insensitively because tag names are stored exactly as the
-    user typed them. An exact-match check would let "no gps" through and
-    create a real tag that collides with the filter button.
-    """
-    return name.strip().casefold() in {r.casefold() for r in RESERVED_TAGS}
+    """Is this name one of the internal filter buttons, or an import roll?"""
+    return is_reserved_name(name)
 
 
 def lineage_targets(
@@ -1154,7 +1149,12 @@ class MainWindow(QMainWindow):
         # Perform the move inside a session
         try:
             with db.new_session() as session:
-                result = dbmove.move_items(session, target_path, self.selection.ids())
+                result = dbmove.move_items(
+                    session,
+                    target_path,
+                    self.selection.ids(),
+                    source_label=f"profile {self.config.profile}",
+                )
 
             # Report results through messages
             self.messages.add(
@@ -1195,7 +1195,7 @@ class MainWindow(QMainWindow):
                 for path in mydir.rglob("*")
                 if path.is_file() and path.suffix.lower() in suffixes
             ]
-            new_ids = db.add_images(files)
+            new_ids = db.add_images(files, source=str(mydir))
             self.refresh_after_data_change()
             self.messages.add(f"finished adding {directory}")
 

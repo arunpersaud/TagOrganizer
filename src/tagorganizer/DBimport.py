@@ -27,6 +27,7 @@ from pathlib import Path, PureWindowsPath
 from urllib.parse import unquote
 
 from sqlalchemy import create_engine as sa_create_engine, text
+from sqlalchemy.exc import OperationalError
 from sqlmodel import Session, select
 
 from . import db
@@ -52,6 +53,31 @@ def fspot_uri_to_path(uri: str, windows: bool = os.name == "nt") -> str:
     return path
 
 
+def read_fspot_rolls(connection) -> dict[int, datetime]:
+    """F-Spot roll id -> when that roll was imported, as naive local time.
+
+    A roll with an unusable time is left out, and its photos then go into the
+    roll made for the import as a whole.
+    """
+    try:
+        rows = connection.execute(text("SELECT id, time FROM rolls")).fetchall()
+    except OperationalError:
+        # Every F-Spot release has the table; a database without it can
+        # still be imported, as one roll.
+        logger.warning("no rolls table; the photos go into one roll")
+        return {}
+    rolls = {}
+    for roll_id, time in rows:
+        if not time or time <= 0:
+            continue
+        try:
+            # Local time, as for the photo dates below.
+            rolls[roll_id] = datetime.fromtimestamp(time)
+        except (ValueError, OSError):
+            logger.warning("F-Spot roll %s has an unusable time %r", roll_id, time)
+    return rolls
+
+
 def import_f_spot(filename: Path):
     if not filename.is_file():
         logger.error(
@@ -72,7 +98,9 @@ def import_f_spot(filename: Path):
         # Check photos table exists and is readable
         try:
             result = connection.execute(
-                text("SELECT id, time, base_uri, filename FROM photos LIMIT 20")
+                text(
+                    "SELECT id, time, base_uri, filename, roll_id FROM photos LIMIT 20"
+                )
             )
             photos_check = result.fetchall()
             if not photos_check:
@@ -146,16 +174,20 @@ def import_f_spot(filename: Path):
     logger.info("Importing images...")
     with fspot_engine.connect() as connection:
         result = connection.execute(
-            text("SELECT id, time, base_uri, filename FROM photos")
+            text("SELECT id, time, base_uri, filename, roll_id FROM photos")
         )
         photos = result.fetchall()
+        fspot_rolls = read_fspot_rolls(connection)
 
     photos_lookup = {}  # from F-spot ID to new id
 
     # Use a single session for all photo inserts to reduce transactions
     with Session(db.engine) as session:
+        # F-Spot roll id -> our Roll, made the first time one of its photos
+        # is actually added, so rolls whose files are all gone stay out.
+        rolls = {}
         for photo_row in photos:
-            fspot_id, time, base_uri, filename_col = photo_row
+            fspot_id, time, base_uri, filename_col, fspot_roll = photo_row
 
             filename = fspot_uri_to_path(f"{base_uri}/{filename_col}")
 
@@ -171,8 +203,23 @@ def import_f_spot(filename: Path):
                 photos_lookup[fspot_id] = existing.id
                 continue
 
+            # F-Spot's own roll keeps its import time. A photo whose roll is
+            # missing from the rolls table shares one roll for this import, so
+            # it can still be found as "what came over from F-Spot".
+            if fspot_roll not in fspot_rolls:
+                fspot_roll = None
+            if fspot_roll not in rolls:
+                if fspot_roll is None:
+                    rolls[None] = db.new_roll(session, f"F-Spot import of {filename}")
+                else:
+                    rolls[fspot_roll] = db.new_roll(
+                        session,
+                        f"F-Spot roll {fspot_roll}",
+                        fspot_rolls[fspot_roll],
+                    )
+
             # Create item with date from F-Spot timestamp
-            item = Item(uri=str(filename))
+            item = Item(uri=str(filename), roll_id=rolls[fspot_roll].id)
             if time and time > 0:
                 try:
                     # Naive local time, as EXIF dates are read. A UTC value here

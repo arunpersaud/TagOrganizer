@@ -68,6 +68,32 @@ class Tag(SQLModel, table=True):
     items: list["Item"] = Relationship(back_populates="tags", link_model=ItemTagLink)
 
 
+class Roll(SQLModel, table=True):
+    """One import: every file added to the library in the same go.
+
+    Named like F-Spot's rolls, so "the photos I added on Tuesday" can be
+    found again. The label is the import date and the id, "2024-04-15:2",
+    rather than a stored name: the id is already unique, and a label built
+    from it cannot drift out of step with the row.
+    """
+
+    id: int | None = Field(default=None, primary_key=True)
+    # Naive local time, like Item.date: the user thinks of the day they
+    # imported in their own time zone.
+    time: NaiveDatetime = Field(index=True)
+    # Where the files came from: a folder, an F-Spot roll, another profile.
+    source: str = Field(default="")
+
+    @property
+    def name(self) -> str:
+        return roll_name(self.id, self.time)
+
+
+def roll_name(roll_id: int, time) -> str:
+    """The label a roll is shown and filtered by: "YYYY-MM-DD:id"."""
+    return f"{time:%Y-%m-%d}:{roll_id}"
+
+
 class Item(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     uri: str = Field(index=True, unique=True)
@@ -87,6 +113,9 @@ class Item(SQLModel, table=True):
     face_count: int | None = Field(default=None)
     # Set by the Find Missing Files task. None means never checked.
     file_missing: bool | None = Field(default=None)
+    # The import that added this item. None for items added before rolls
+    # existed: when those were imported is not known, so none is invented.
+    roll_id: int | None = Field(default=None, foreign_key="roll.id", index=True)
 
     tags: list[Tag] = Relationship(back_populates="items", link_model=ItemTagLink)
 

@@ -23,6 +23,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - "Set Date..." and "Set Location..." in the Edit menu, for photos with no
   date or GPS to read. The location is picked by double-clicking the map.
   Both are saved in the library only; the files are not changed
+- Import rolls, as in F-Spot: every folder added becomes a roll named by
+  its day and number, such as "2024-04-15:2", listed under Imports in the
+  tag list. Double-click one to see just that import. F-Spot imports keep
+  F-Spot's rolls, and photos moved in from another profile arrive as a
+  roll of their own. Photos added before this have no roll
 
 ### Changed
 - The face task, now "Detect Faces" in the Maintenance menu, records how

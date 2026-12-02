@@ -40,6 +40,8 @@ after downloading the repo and before you make commits.
 - If a tag is selected that has children in the hierachy, all those items are also shown
 - Photos/Videos can be added by selecting a directory. All files in
   that directory will be added (including subdirectories)
+- Each import is kept as a roll ("2024-04-15:2": day and number), listed
+  under Imports in the tag list, so a batch can be shown again later
 - Delete selected photos from the database and/or filesystem
 - Extract date and geolocation from EXIF data
 - Option to show EXIF data and filename in single photo view (keys 'i', 'f')
