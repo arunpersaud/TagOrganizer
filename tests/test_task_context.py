@@ -232,3 +232,32 @@ class TestBuiltinsStayOffTheDatabase:
         _, broken = load_plugins([plugin_paths()[0]])
 
         assert [b.path.name for b in broken] == [], "a shipped plugin imports db"
+
+
+class TestNarrowedQueries:
+    """The automatic tasks run over the whole library after every import, so
+    they ask the database for their candidates instead of loading everything."""
+
+    def _ctx(self, tmp_path):
+        return TaskContext(Scope.LIBRARY, tmp_path, tmp_path, lambda text: None)
+
+    def test_items_without_hashes_includes_null_and_empty(self, temp_db, tmp_path):
+        with Session(temp_db) as session:
+            session.add(Item(uri="/done.jpg", uri_md5="m", data_xxhash="x"))
+            session.add(Item(uri="/empty.jpg"))
+            session.add(Item(uri="/null.jpg", uri_md5=None, data_xxhash=None))
+            session.add(Item(uri="/half.jpg", uri_md5="m"))
+            session.commit()
+        found = {item.uri for item in self._ctx(tmp_path).items_without_hashes()}
+        assert found == {"/empty.jpg", "/null.jpg", "/half.jpg"}
+
+    def test_video_items_are_the_videos(self, temp_db, tmp_path):
+        with Session(temp_db) as session:
+            session.add(Item(uri="/a.jpg", media="photo"))
+            session.add(Item(uri="/b.mp4", media="video"))
+            # A row with nothing recorded is judged by its suffix.
+            session.add(Item(uri="/c.MOV"))
+            session.add(Item(uri="/d.jpg"))
+            session.commit()
+        found = {item.uri for item in self._ctx(tmp_path).video_items()}
+        assert found == {"/b.mp4", "/c.MOV"}

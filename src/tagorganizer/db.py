@@ -717,6 +717,23 @@ def get_all_items_with_location():
         return results.all()
 
 
+def get_videos(scope: Scope = None) -> list[Item]:
+    """Every video in scope.
+
+    Narrowed by the media column, which the suffix sets on import. A row with
+    no media recorded is judged by its suffix instead, so a row written some
+    other way is not silently left out.
+    """
+    with new_session() as session:
+        query = select(Item).where(or_(Item.media == "video", Item.media == sa.null()))
+        query = _restrict(query, session, scope or Scope.LIBRARY)
+        return [
+            item
+            for item in session.exec(query).all()
+            if item.media == "video" or config.media_kind(item.uri) == "video"
+        ]
+
+
 def get_all_items(scope: Scope = None) -> list[Item]:
     """Every item in the database.
 
@@ -732,9 +749,13 @@ def get_all_items(scope: Scope = None) -> list[Item]:
 def get_items_without_hashes(scope: Scope = None) -> list[Item]:
     with new_session() as session:
         query = select(Item)
+        # NULL counts as missing too: rows written by older code or imported
+        # from elsewhere may hold NULL rather than the empty default.
         conditions = [
             Item.uri_md5 == "",
+            Item.uri_md5 == sa.null(),
             Item.data_xxhash == "",
+            Item.data_xxhash == sa.null(),
         ]
         query = query.where(or_(*conditions))
         query = _restrict(query, session, scope or Scope.LIBRARY)

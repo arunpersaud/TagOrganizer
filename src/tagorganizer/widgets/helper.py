@@ -586,11 +586,17 @@ def calculate_md5(input_string: str) -> str:
     return md5_hex
 
 
+# xxh128 hashes faster than most disks read, so with small reads the Python
+# loop, not the hash, is the cost: 4 KiB reads took twice as long over a 1 GB
+# video as 1 MiB ones.
+_HASH_CHUNK = 1 << 20
+
+
 def calculate_xxhash(file_path: Path) -> str:
     hasher = xxhash.xxh128()
 
     with open(file_path, "rb") as file:
-        for chunk in iter(lambda: file.read(4096), b""):
+        for chunk in iter(lambda: file.read(_HASH_CHUNK), b""):
             hasher.update(chunk)
 
     xxhash_hex = hasher.hexdigest()

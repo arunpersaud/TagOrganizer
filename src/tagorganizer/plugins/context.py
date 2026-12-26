@@ -66,6 +66,19 @@ class TaskContext:
         """
         return iter(db.get_all_items(self.scope))
 
+    def items_without_hashes(self):
+        """Items in scope missing either hash.
+
+        Asked of the database rather than filtered from items(): the hashing
+        task runs over the whole library after every import, and loading every
+        item to find the handful that are new is most of its cost.
+        """
+        return iter(db.get_items_without_hashes(self.scope))
+
+    def video_items(self):
+        """The videos in scope; see items_without_hashes for why."""
+        return iter(db.get_videos(self.scope))
+
     def add_tag(self, item, name: str) -> None:
         """Tag an item, creating the tag if it is new.
 

@@ -6,10 +6,7 @@ This file is part of TagOrganizer, distributed under the GNU General Public
 License v3 or later. See the LICENSE file for details.
 """
 
-from pathlib import Path
-
 from tagorganizer.plugins import Plugin
-from tagorganizer import config
 from tagorganizer.widgets.helper import build_video_preview, preview_file
 
 # Previews are built at the grid's default tile width; a hover shows them
@@ -31,11 +28,7 @@ class VideoPreviews(Plugin):
     def run(self, ctx):
         """Incremental: an existing sheet is left alone, so interrupting the
         task loses nothing and re-running it is cheap."""
-        items = [
-            item
-            for item in ctx.items()
-            if Path(item.uri).suffix.lower() in config.VIDEO_SUFFIX
-        ]
+        items = list(ctx.video_items())
         total = len(items)
         done = 0
         built = 0

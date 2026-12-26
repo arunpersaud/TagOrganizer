@@ -25,9 +25,7 @@ class UpdateHashes(Plugin):
     auto_whole_library = True
 
     def run(self, ctx):
-        items = [
-            item for item in ctx.items() if not item.uri_md5 or not item.data_xxhash
-        ]
+        items = list(ctx.items_without_hashes())
         total = len(items)
         done = 0
         hashed = 0
