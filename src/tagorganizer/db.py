@@ -650,9 +650,8 @@ def add_images(files, source: str = "") -> list[int]:
             tmp = Item(uri=f_str, roll_id=roll.id, media=config.media_kind(f_str))
             session.add(tmp)
             added.append(tmp)
-            # also guard against the same path appearing twice in `files`:
-            # add_directory globs both "*.jpg" and "*.JPG", which match the
-            # same file on case-insensitive filesystems.
+            # Also guards against the same path appearing twice in `files`,
+            # which two symlinks to one file produce once both are resolved.
             existing_uris.add(f_str)
         # Read the ids before the commit expires the rows: afterwards each
         # .id would be a SELECT of its own.

@@ -50,6 +50,7 @@ from qtpy.QtCore import Qt, QEvent, qInstallMessageHandler, QtMsgType
 from docopt import docopt
 
 from . import db
+from .scan import media_files
 from .scope import Scope
 from . import config
 from . import DBimport
@@ -1191,15 +1192,8 @@ class MainWindow(QMainWindow):
 
         if directory:
             self.messages.add(f"selected: {directory}")
-            mydir = Path(directory)
-            # One walk, matching on the lowercased suffix: globbing "*.jpg" and
-            # "*.JPG" misses ".Jpg", which phones and cameras both produce.
-            suffixes = {ext.lower() for ext in config.ALL_SUFFIX}
-            files = [
-                path
-                for path in mydir.rglob("*")
-                if path.is_file() and path.suffix.lower() in suffixes
-            ]
+            mydir = Path(directory).resolve()
+            files = media_files(mydir)
             new_ids = db.add_images(files, source=str(mydir))
             self.refresh_after_data_change()
             self.messages.add(f"finished adding {directory}")
