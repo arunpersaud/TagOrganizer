@@ -403,3 +403,36 @@ class TestIndexesF17:
         assert uri_index is not None
         # Alembic naming convention: ix_<table>_<column>
         assert "uri" in uri_index["name"].lower()
+
+
+class TestLinkLookupsUseAnIndex:
+    """A tag filter asks which items carry a tag. The link table's primary key
+    leads with item_id, so without an index of its own on tag_id every tag
+    filter scanned every link."""
+
+    def test_a_tag_filter_searches_the_link_index(self, temp_db):
+        import sqlalchemy as sa
+        from sqlmodel import Session, select
+
+        from tagorganizer import db
+        from tagorganizer.models import Item, Tag
+        from tagorganizer.widgets.tag_bar import Filters
+
+        with Session(temp_db) as session:
+            session.add(Tag(name="beach"))
+            session.commit()
+
+        with Session(temp_db) as session:
+            query = db.filter_query(
+                select(sa.func.count(Item.id)), Filters(tags=["beach"]), session
+            )
+            compiled = query.compile(
+                dialect=temp_db.dialect, compile_kwargs={"literal_binds": True}
+            )
+            plan = (
+                session.connection()
+                .exec_driver_sql(f"EXPLAIN QUERY PLAN {compiled}")
+                .fetchall()
+            )
+        details = " ".join(str(row[-1]) for row in plan)
+        assert "ix_itemtaglink_tag_id" in details, details

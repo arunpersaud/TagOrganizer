@@ -37,7 +37,11 @@ metadata.naming_convention = NAMING_CONVENTION
 
 class ItemTagLink(SQLModel, table=True):
     item_id: int | None = Field(default=None, foreign_key="item.id", primary_key=True)
-    tag_id: int | None = Field(default=None, foreign_key="tag.id", primary_key=True)
+    # Indexed on its own: the primary key leads with item_id, so it cannot
+    # answer "which items carry this tag", which is what every tag filter asks.
+    tag_id: int | None = Field(
+        default=None, foreign_key="tag.id", primary_key=True, index=True
+    )
 
 
 class ItemParentLink(SQLModel, table=True):
@@ -50,13 +54,16 @@ class ItemParentLink(SQLModel, table=True):
     """
 
     child_id: int | None = Field(default=None, foreign_key="item.id", primary_key=True)
-    parent_id: int | None = Field(default=None, foreign_key="item.id", primary_key=True)
+    # Indexed for "what was made from this one"; see ItemTagLink.tag_id.
+    parent_id: int | None = Field(
+        default=None, foreign_key="item.id", primary_key=True, index=True
+    )
 
 
 class Tag(SQLModel, table=True):
     id: int | None = Field(default=None, primary_key=True)
     name: str = Field(index=True, unique=True)
-    parent_id: int | None = Field(default=None, foreign_key="tag.id")
+    parent_id: int | None = Field(default=None, foreign_key="tag.id", index=True)
 
     parent: Optional["Tag"] = Relationship(
         sa_relationship_kwargs={"remote_side": "Tag.id"}
