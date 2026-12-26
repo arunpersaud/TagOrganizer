@@ -555,3 +555,45 @@ class TestAFailedLoadChangesNothing:
             assert manager.profile == "a"
         finally:
             db.engine.dispose()
+
+
+class TestBackupBeforeUpgrade:
+    """The real open path backs the library up before migrating it."""
+
+    _library_at_previous_release = (
+        TestOpeningAnExistingLibrary._library_at_previous_release
+    )
+
+    def test_the_backup_holds_the_library_as_it_was(self, tmp_path, monkeypatch):
+        from tagorganizer import backup, db
+        from tagorganizer.config import ConfigManager
+
+        db_file = self._library_at_previous_release(tmp_path, monkeypatch)
+        before = _stored_revision(db_file)
+
+        config_file = tmp_path / "config.ini"
+        config_file.write_text(
+            f"[DEFAULT]\nprofile = main\n\n[main]\n"
+            f"database = {db_file}\nphoto_path = {tmp_path}\n"
+            f"video_path = {tmp_path}\n"
+        )
+        manager = ConfigManager(config_file=config_file, profile="main")
+        try:
+            copies = backup.backups_of(db_file)
+            assert len(copies) == 1
+            copy = copies[0][1]
+            assert "before-upgrade" in copy.name
+            assert _stored_revision(copy) == before
+            assert _stored_revision(db_file) == alembic_head()
+            assert manager.db == str(db_file)
+        finally:
+            db.engine.dispose()
+
+    def test_a_library_at_head_does_not_need_an_upgrade(self, tmp_path, monkeypatch):
+        from tagorganizer import db, migrations
+
+        db_file = self._library_at_previous_release(tmp_path, monkeypatch)
+        assert migrations.needs_upgrade(db_file)
+        migrations.upgrade_db()
+        db.engine.dispose()
+        assert not migrations.needs_upgrade(db_file)

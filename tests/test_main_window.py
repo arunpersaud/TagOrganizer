@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from window_fixtures import add_profile, answer_move_dialog, menu_titles
+from window_fixtures import add_profile, answer_move_dialog, menu_action, menu_titles
 
 
 class TestItStarts:
@@ -732,3 +732,17 @@ class TestWindowWiring:
         window.delete_items()
 
         assert window.messages.text_edit.toPlainText() == ""
+
+
+class TestBackupMenu:
+    def test_back_up_now_copies_the_open_database(self, window_for):
+        from tagorganizer import backup
+
+        window = window_for()
+        action = menu_action(window, "Edit", "Back Up Database Now")
+        assert action is not None
+        before = len(backup.backups_of(window.config.db))
+        action.trigger()
+        copies = backup.backups_of(window.config.db)
+        assert len(copies) == before + 1
+        assert "manual" in copies[0][1].name

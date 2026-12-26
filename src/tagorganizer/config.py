@@ -25,7 +25,8 @@ from pathlib import Path
 import os
 
 from . import db
-from .migrations import upgrade_db, stamp_db
+from .backup import backup_on_open
+from .migrations import needs_upgrade, upgrade_db, stamp_db
 from .paths import same_path
 
 # Define the application name and author
@@ -214,6 +215,10 @@ class ConfigManager:
             # about to add, and that migration would then fail on the table it
             # found already there - leaving the application unable to open a
             # library it opened fine yesterday.
+            #
+            # Backed up first: the database is the only record of the tagging,
+            # and an upgrade rewrites it in place.
+            backup_on_open(db_path, upgrading=needs_upgrade(db_path))
             upgrade_db()
 
     def find_new_database_name(self, dir, profile=None):

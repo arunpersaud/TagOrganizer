@@ -22,6 +22,7 @@ import importlib.metadata
 import logging
 from pathlib import Path
 import shutil
+import sqlite3
 import sys
 import traceback
 
@@ -49,6 +50,7 @@ from qtpy.QtCore import Qt, QEvent, qInstallMessageHandler, QtMsgType
 
 from docopt import docopt
 
+from . import backup
 from . import db
 from .scan import media_files
 from .scope import Scope
@@ -215,6 +217,7 @@ class MainWindow(QMainWindow):
                 ["Add New Tag", "Ctrl+N", self.add_tag],
                 ["Edit Tags...", self.edit_tags],
                 ["Settings...", self.open_settings],
+                ["Back Up Database Now", self.backup_database],
                 ["Add Images", "Ctrl+I", self.add_directory],
                 "---",
                 ["Delete", "Ctrl+D", self.delete_items],
@@ -712,6 +715,7 @@ class MainWindow(QMainWindow):
         text += f"Profile name: {self.config.profile}\n"
         text += f"Setting file location: {self.config.config_file}\n"
         text += f"DB location: {self.config.db}\n"
+        text += f"DB backups: {backup.backup_dir(self.config.db)}\n"
         text += f"Photo location: {self.config.photos}\n"
         text += f"Video location: {self.config.videos}\n"
         text += f"Thumbnail location: {get_thumbnail_path(self.config.photos)}\n"
@@ -1189,6 +1193,24 @@ class MainWindow(QMainWindow):
                 self, "Move Failed", f"An error occurred during the move:\n\n{error}"
             )
             self.messages.add(f"[ERROR] Move failed: {error}")
+
+    def backup_database(self):
+        """Copy the open database into its backups folder, on request.
+
+        The automatic copies are daily at most; this is for just before
+        something the user would rather be able to undo, such as a large
+        retagging or a move between profiles.
+        """
+        try:
+            made = backup.make_backup(self.config.db, "manual")
+        except (OSError, sqlite3.Error) as error:
+            self.messages.add(f"[ERROR] Backup failed: {error}")
+            QMessageBox.warning(self, "Backup failed", str(error))
+            return
+        removed = backup.prune(self.config.db)
+        self.messages.add(f"Backed up the database to {made}")
+        if removed:
+            self.messages.add(f"Removed {len(removed)} old backup(s)")
 
     def add_directory(self):
         directory = QFileDialog.getExistingDirectory(self, "Select Directory")
