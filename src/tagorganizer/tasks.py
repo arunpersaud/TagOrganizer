@@ -269,18 +269,27 @@ class TaskManager:
             self._set_progress_visible(False)
         return idle
 
-    def run_from_menu(self, plugin, selected_ids):
+    def run_from_menu(self, plugin, selected_ids, ask_options=None):
         """Run a menu entry on the scope its plugin's rule gives.
 
         A selection-aware plugin acts on the selection when there is one; any
         other plugin always gets the library. The rule lives here rather than
         in the menu handler so it can be tested without a window.
+
+        A plugin with options asks first, through ask_options(plugin), which
+        returns the chosen values or None when the user cancels. Without an
+        asker the defaults are used.
         """
+        options = None
+        if plugin.options and ask_options is not None:
+            options = ask_options(plugin)
+            if options is None:
+                return
         if plugin.accepts_selection:
             scope = resolve_scope(selected_ids)
         else:
             scope = Scope.LIBRARY
-        self.run_plugin(plugin, scope)
+        self.run_plugin(plugin, scope, options)
 
     def load_plugins(self, directories=None):
         """Find the plugins and report any that could not be loaded.
@@ -298,8 +307,10 @@ class TaskManager:
                 f"Plugin {broken.path.name} failed to load: {broken.error}"
             )
 
-    def run_plugin(self, plugin, scope):
+    def run_plugin(self, plugin, scope, options=None):
         """Build the context, start the plugin, and name the scope it got."""
+        chosen = plugin.default_options()
+        chosen.update(options or {})
         ctx = TaskContext(
             scope=scope,
             photos=self.main.config.photos,
@@ -308,6 +319,7 @@ class TaskManager:
             # runner's queued signal rather than straight to the message widget.
             message_sink=self.runner.message.emit,
             sharing_profiles=tuple(self.main.config.other_profiles_sharing_photos()),
+            options=chosen,
         )
         self.main.messages.add(f"{plugin.name}: running on {scope.describe()}")
         self.register_generator(_steps(plugin, ctx), ctx)

@@ -24,11 +24,26 @@ along with TagOrganizer. If not, see <https://www.gnu.org/licenses/>.
 """
 
 from collections import OrderedDict
+from dataclasses import dataclass
 
 # The menu bar reads left to right, so the tasks reached for most often come
 # first. Categories a plugin invents follow, alphabetically, so the order is
 # stable rather than depending on which file happened to load first.
 CATEGORY_ORDER = ("Maintenance", "Files", "Reports")
+
+
+@dataclass(frozen=True)
+class Option:
+    """A yes/no choice the user makes each time a plugin is run from the menu.
+
+    Shown as a checkbox before the run starts. A run the app starts by itself,
+    after an import, takes the defaults without asking - so the default must
+    always be the safe, expected behaviour.
+    """
+
+    key: str
+    label: str
+    default: bool = False
 
 
 class Plugin:
@@ -57,6 +72,12 @@ class Plugin:
     #: chain. Declared rather than left to registration order, which depends
     #: on file names and would silently change if a plugin were renamed.
     after: tuple[str, ...] = ()
+    #: Choices offered before a run from the menu; see Option. The run reads
+    #: them from ``ctx.options``, keyed on each Option's key.
+    options: tuple[Option, ...] = ()
+
+    def default_options(self) -> dict[str, bool]:
+        return {option.key: option.default for option in self.options}
 
     def run(self, ctx):
         """Do the work, yielding ``(total, current)`` as progress."""

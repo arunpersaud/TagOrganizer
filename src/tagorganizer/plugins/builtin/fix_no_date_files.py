@@ -46,8 +46,6 @@ class FixNoDateFiles(Plugin):
                 continue
 
             if move_item(item, target, ctx):
-                # Persisted at once; see MoveFiles.
-                ctx.update([item])
                 moved += 1
 
         ctx.message(f"items in 'no-date': {total}")

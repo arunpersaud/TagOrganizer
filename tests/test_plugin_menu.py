@@ -52,7 +52,9 @@ class TestScopeAtClickTime:
         monkeypatch.setattr(
             window.tasks,
             "run_from_menu",
-            lambda plugin, ids: runs.append((plugin.name, sorted(ids))),
+            lambda plugin, ids, ask_options=None: runs.append(
+                (plugin.name, sorted(ids), ask_options)
+            ),
         )
         window.selection.add_many([5, 7])
         actions = [action for menu in window._plugin_menus for action in menu.actions()]
@@ -61,8 +63,11 @@ class TestScopeAtClickTime:
         for action in actions:
             action.trigger()
 
-        assert [name for name, _ in runs] == [action.text() for action in actions]
-        assert all(ids == [5, 7] for _, ids in runs)
+        assert [name for name, _, _ in runs] == [action.text() for action in actions]
+        assert all(ids == [5, 7] for _, ids, _ in runs)
+        # Without an asker, a plugin with options would run on its defaults
+        # with no chance to choose; Move Files would never offer to copy.
+        assert all(callable(ask) for _, _, ask in runs)
 
 
 class TestAutoRun:

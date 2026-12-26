@@ -7,6 +7,7 @@ its own, and the plugins are exercised against a real temporary tree.
 from datetime import datetime
 from pathlib import Path
 
+import pytest
 from sqlmodel import Session
 
 from tagorganizer import db
@@ -356,3 +357,119 @@ class TestListFilesOutsideDirs:
             videos=tmp_path / "library",
         )
         assert any("stray.jpg" in m for m in messages)
+
+
+def _can_symlink() -> bool:
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as scratch:
+        try:
+            (Path(scratch) / "link").symlink_to(scratch)
+        except (OSError, NotImplementedError):
+            return False
+    return True
+
+
+def _loose_item(temp_db, tmp_path, name="a.jpg"):
+    source = tmp_path / "loose" / name
+    source.parent.mkdir(exist_ok=True)
+    source.write_bytes(b"photo")
+    with Session(temp_db) as session:
+        session.add(Item(uri=str(source), date=datetime(2021, 3, 7)))
+        session.commit()
+    return source, tmp_path / "lib" / "2021" / "03" / "07" / name
+
+
+def _ctx(tmp_path, messages=None, options=None):
+    sink = messages.append if messages is not None else (lambda text: None)
+    lib = tmp_path / "lib"
+    return TaskContext(Scope.LIBRARY, lib, lib, sink, options=options)
+
+
+class TestDestinationClaimedInTheDatabase:
+    def test_a_path_another_item_records_is_not_taken(self, temp_db, tmp_path):
+        """The other item's file is gone, so the disk check passes; the move
+        used to go ahead and then fail to save on the unique uri."""
+        source, target = _loose_item(temp_db, tmp_path)
+        with Session(temp_db) as session:
+            session.add(Item(uri=str(target), file_missing=True))
+            session.commit()
+
+        messages = []
+        list(MoveFiles().run(_ctx(tmp_path, messages)))
+        assert source.is_file(), "the file moved although it could not be saved"
+        assert not target.exists()
+        assert any("already records" in m for m in messages), messages
+        assert str(source) in {item.uri for item in db.get_all_items()}
+
+
+class TestSaveFailureAfterTheMove:
+    def _failing_ctx(self, tmp_path, monkeypatch, options=None):
+        ctx = _ctx(tmp_path, options=options)
+
+        def fail(items):
+            raise RuntimeError("database is locked")
+
+        monkeypatch.setattr(ctx, "update", fail)
+        return ctx
+
+    def test_the_file_is_moved_back(self, temp_db, tmp_path, monkeypatch):
+        from tagorganizer.plugins.builtin import _move
+
+        source, target = _loose_item(temp_db, tmp_path)
+        item = db.get_all_items()[0]
+        ctx = self._failing_ctx(tmp_path, monkeypatch)
+        assert _move.move_item(item, target, ctx) is False
+        assert source.read_bytes() == b"photo"
+        assert not target.exists()
+        assert item.uri == str(source)
+
+    def test_a_copy_is_removed(self, temp_db, tmp_path, monkeypatch):
+        from tagorganizer.plugins.builtin import _move
+
+        source, target = _loose_item(temp_db, tmp_path)
+        item = db.get_all_items()[0]
+        ctx = self._failing_ctx(tmp_path, monkeypatch)
+        assert _move.move_item(item, target, ctx, copy=True) is False
+        assert source.is_file()
+        assert not target.exists()
+
+
+class TestCopyInsteadOfMove:
+    def test_moving_is_the_default(self):
+        assert MoveFiles().default_options() == {"copy": False}
+
+    def test_a_copy_leaves_the_original_and_the_item_follows_the_copy(
+        self, temp_db, tmp_path
+    ):
+        source, target = _loose_item(temp_db, tmp_path)
+        list(MoveFiles().run(_ctx(tmp_path, options={"copy": True})))
+        assert source.read_bytes() == b"photo"
+        assert target.read_bytes() == b"photo"
+        assert db.get_all_items()[0].uri == str(target)
+
+
+class TestAlreadyInsideThroughALink:
+    @pytest.mark.skipif(not _can_symlink(), reason="cannot create symlinks here")
+    def test_a_library_photo_stored_through_a_symlink_stays_put(
+        self, temp_db, tmp_path
+    ):
+        """Stored through a link, the path does not start with the library
+        folder, so the database counts it as outside. Filing it would
+        rearrange the user's own folders."""
+        lib = tmp_path / "lib"
+        photo = lib / "holiday" / "a.jpg"
+        photo.parent.mkdir(parents=True)
+        photo.write_bytes(b"photo")
+        link = tmp_path / "link"
+        link.symlink_to(lib)
+        stored = link / "holiday" / "a.jpg"
+        with Session(temp_db) as session:
+            session.add(Item(uri=str(stored), date=datetime(2021, 3, 7)))
+            session.commit()
+
+        messages = []
+        list(MoveFiles().run(_ctx(tmp_path, messages)))
+        assert photo.is_file()
+        assert not (lib / "2021").exists()
+        assert any("already in the library" in m for m in messages), messages

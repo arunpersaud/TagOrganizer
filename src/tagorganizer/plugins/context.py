@@ -41,8 +41,11 @@ class TaskContext:
         videos: Path,
         message_sink,
         sharing_profiles: tuple[str, ...] = (),
+        options: dict[str, bool] | None = None,
     ):
         self.scope = scope
+        # What the user chose for the plugin's Options, defaults filled in.
+        self.options = dict(options or {})
         self.photos = photos
         self.videos = videos
         # Other profiles that keep their photos in the same folder. Their

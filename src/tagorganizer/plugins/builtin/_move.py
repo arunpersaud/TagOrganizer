@@ -54,24 +54,31 @@ def destination_for(item, photo_dir: Path, video_dir: Path) -> Path | None:
     return target.with_suffix(ext)
 
 
-def move_item(item, target: Path, ctx) -> bool:
-    """Move one file and repoint its item. True if it moved.
+def move_item(item, target: Path, ctx, copy: bool = False) -> bool:
+    """Move (or copy) one file, repoint its item and save it. True if it went.
 
     Never overwrites: two photos taken the same day can share a filename, and
-    losing one silently would be unrecoverable.
+    losing one silently would be unrecoverable. A destination that another
+    item already claims is refused as well, even when its file is gone: the
+    item cannot take a path that is already taken in the library.
 
-    The move is the last step that can fail. Everything that might raise is
-    computed first, so a failure leaves the file where the item says it is.
-    Before, the move came first, and a failure afterwards left the file moved
-    while the database still pointed at the old path - an item the library
-    could no longer find on disk.
+    With copy, the original stays where it was - an external drive keeps its
+    photos - and the item follows the new copy in the library.
+
+    The file operation is the last step before saving, and everything that
+    might raise is computed first, so a failure leaves the file where the item
+    says it is. If saving fails after the file went, the file is put back (or
+    the copy removed), so the library and the disk still agree.
     """
     source = Path(item.uri)
     if target.exists():
         ctx.message(f"File already exists in the correct directory: {target}")
         return False
+    if ctx.has_item(target):
+        ctx.message(f"Another item already records the path {target}; not moving")
+        return False
 
-    old_md5 = item.uri_md5
+    old = (item.uri, item.uri_md5, item.data_xxhash)
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
         new_uri = str(target)
@@ -79,7 +86,10 @@ def move_item(item, target: Path, ctx) -> bool:
         # Moving does not change the content, so the content hash is taken
         # from the source before the move and not recomputed afterwards.
         new_xxhash = calculate_xxhash(source)
-        shutil.move(source, target)
+        if copy:
+            shutil.copy2(source, target)
+        else:
+            shutil.move(source, target)
     except Exception as error:
         logger.exception("Failed to move %s to %s", source, target)
         # A copy that failed part way leaves a partial file at the target. The
@@ -90,18 +100,43 @@ def move_item(item, target: Path, ctx) -> bool:
         ctx.message(f"Failed to move {source} to {target}: {error}")
         return False
 
-    # Nothing below can fail, so the item never disagrees with the disk.
     item.uri = new_uri
     item.uri_md5 = new_md5
     item.data_xxhash = new_xxhash
+    try:
+        # Saved at once. A failure partway through a batch used to leave
+        # moved files the database did not know about.
+        ctx.update([item])
+    except Exception as error:
+        logger.exception("Could not record the move of %s", source)
+        item.uri, item.uri_md5, item.data_xxhash = old
+        _undo_file_operation(source, target, copy, ctx)
+        ctx.message(f"Could not record {target} in the library: {error}")
+        return False
 
     try:
         # The thumbnail cache is keyed on the uri hash, which changed with the
         # path, so the old entries could never be hit again. Failing to clear
         # them costs only disk space, so it does not undo the move.
-        forget_thumbnail(old_md5, ctx.photos)
+        forget_thumbnail(old[1], ctx.photos)
     except OSError as error:
         ctx.message(f"Moved, but could not clear the old thumbnails: {error}")
 
-    ctx.message(f"Moved {source} to {target}")
+    verb = "Copied" if copy else "Moved"
+    ctx.message(f"{verb} {source} to {target}")
     return True
+
+
+def _undo_file_operation(source: Path, target: Path, copy: bool, ctx) -> None:
+    """Put the disk back the way the item still describes it."""
+    try:
+        if copy:
+            target.unlink(missing_ok=True)
+        else:
+            shutil.move(target, source)
+    except Exception as error:
+        logger.exception("Could not undo the move of %s", source)
+        ctx.message(
+            f"[Error] {source} is now at {target}, but the library still "
+            f"lists the old path: {error}"
+        )

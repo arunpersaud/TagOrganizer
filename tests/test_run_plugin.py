@@ -362,3 +362,49 @@ class TestStopping:
         assert task_manager.wait_for_idle(timeout_ms=200) is False
         assert task_manager.stop() is True
         assert task_manager.runner.is_idle()
+
+
+class Optioned(Plugin):
+    name = "Optioned"
+    accepts_selection = False
+
+    def __init__(self):
+        from tagorganizer.plugins import Option
+
+        self.options = (Option("copy", "Copy", default=False),)
+        self.seen = None
+
+    def run(self, ctx):
+        self.seen = dict(ctx.options)
+        yield 1, 1
+
+
+class TestOptions:
+    def test_a_run_without_asking_gets_the_defaults(self, temp_db, task_manager):
+        """The post-import chain never asks; it must get the safe defaults."""
+        plugin = Optioned()
+        task_manager.run_plugin(plugin, Scope.LIBRARY)
+        assert task_manager.wait_for_idle()
+        assert plugin.seen == {"copy": False}
+
+    def test_the_menu_passes_on_what_the_user_chose(self, temp_db, task_manager):
+        plugin = Optioned()
+        task_manager.run_from_menu(plugin, [], ask_options=lambda p: {"copy": True})
+        assert task_manager.wait_for_idle()
+        assert plugin.seen == {"copy": True}
+
+    def test_cancelling_the_options_does_not_run_the_plugin(
+        self, temp_db, task_manager
+    ):
+        plugin = Optioned()
+        task_manager.run_from_menu(plugin, [], ask_options=lambda p: None)
+        assert task_manager.wait_for_idle()
+        assert plugin.seen is None
+
+    def test_a_plugin_without_options_is_not_asked(self, temp_db, task_manager):
+        asked = []
+        task_manager.run_from_menu(
+            Recorder(), [], ask_options=lambda p: asked.append(p) or {}
+        )
+        assert task_manager.wait_for_idle()
+        assert asked == []

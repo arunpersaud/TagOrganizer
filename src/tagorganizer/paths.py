@@ -74,3 +74,16 @@ def same_path(first: str, second: str, reference) -> bool:
     if is_case_insensitive(reference):
         return first.lower() == second.lower()
     return False
+
+
+def is_inside(path, directory) -> bool:
+    """Whether path lies beneath directory, by the rule of directory's filesystem.
+
+    The same rule as the database's prefix test, done on path components so
+    that /photos-old is not inside /photos. Case folds only where the
+    directory's filesystem ignores case.
+    """
+    path, directory = Path(path), Path(directory)
+    if is_case_insensitive(directory):
+        return Path(str(path).lower()).is_relative_to(str(directory).lower())
+    return path.is_relative_to(directory)

@@ -80,3 +80,19 @@ class TestForcedBehaviour:
             "tagorganizer.paths.is_case_insensitive", lambda path: False
         )
         assert same_path("/p/A.JPG", "/p/a.jpg", tmp_path) is False
+
+
+class TestIsInside:
+    def test_a_sibling_with_a_longer_name_is_not_inside(self, tmp_path):
+        from tagorganizer.paths import is_inside
+
+        (tmp_path / "photos").mkdir()
+        assert is_inside(tmp_path / "photos" / "a.jpg", tmp_path / "photos")
+        assert not is_inside(tmp_path / "photos-old" / "a.jpg", tmp_path / "photos")
+
+    def test_case_folds_only_where_the_filesystem_does(self, tmp_path):
+        from tagorganizer.paths import is_case_insensitive, is_inside
+
+        (tmp_path / "photos").mkdir()
+        inside = is_inside(tmp_path / "PHOTOS" / "a.jpg", tmp_path / "photos")
+        assert inside == is_case_insensitive(tmp_path / "photos")

@@ -72,6 +72,7 @@ from .widgets import (
     Timeline,
 )
 from .widgets.ai_access import AiAccess
+from .widgets.plugin_options_dialog import ask_plugin_options
 from .widgets.set_date_dialog import SetDateDialog
 from .widgets.tag_bar import is_reserved_name
 from .widgets.helper import (
@@ -486,7 +487,9 @@ class MainWindow(QMainWindow):
                 # not here, because it changes constantly.
                 action.triggered.connect(
                     lambda checked=False, p=plugin: self.tasks.run_from_menu(
-                        p, self.selection.ids()
+                        p,
+                        self.selection.ids(),
+                        ask_options=lambda q: ask_plugin_options(q, self),
                     )
                 )
                 menu.addAction(action)
