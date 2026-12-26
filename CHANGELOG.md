@@ -38,6 +38,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   button at the left of the status bar switches it between off, read-only
   and read-write; it is off at every start. Every change is logged under
   "AI changes..." and can be undone there. Files are never changed
+- Database backups: the library is copied into a "backups" folder beside
+  it before every upgrade and at most once a day when it is opened; the
+  ten newest copies are kept. Edit > "Back Up Database Now" makes one on
+  request, and About shows where they are
+- "Move Files to Default Dirs" asks first, and can copy instead of move,
+  leaving the originals on a camera card or external drive. Moving stays
+  the default. Plugins can offer such options too (`Plugin.options`)
 
 ### Changed
 - The face task, now "Detect Faces" in the Maintenance menu, records how
@@ -49,8 +56,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   photos it added. If an import is cancelled or the app quits before they
   finish, run them from the Maintenance menu; hashes and previews catch up
   on the next import as before
+- Faster on large libraries: tag filters use an index (added on upgrade),
+  the timeline redraws in a fraction of the time, the grid no longer
+  repeats its preloading queries while idle, and the tag list builds in
+  linear time
 
 ### Fixed
+- Adding the photo folder imported the thumbnail cache inside it as
+  photos, along with macOS "._" files and the insides of Photos library
+  bundles. Hidden files, the cache and library bundles are now skipped,
+  and imported paths are stored resolved
+- A move into the library could move a file and then fail to record it
+  when another entry already claimed the destination; the file now stays
+  put, and any failure to save a move puts the file back
+- Move Files could refile a photo already in the library when its stored
+  path went through a symlink
 - Putting "Wrong dir" into an OR group raised an error
 - Deleting a photo while a task was saving its hashes, dates, GPS or new
   location made the task fail and lose its batch
