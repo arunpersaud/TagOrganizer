@@ -296,3 +296,25 @@ class TestF6TagViewMenuFix:
         window.tag_view.show_tag_menu(QPoint(3, 3))
 
         assert shown == []
+
+
+class TestTagTree:
+    def test_the_tree_follows_the_hierarchy_whatever_the_order(self, window_for):
+        """A child stored before its parent still lands under it."""
+        from tagorganizer import db
+
+        window = window_for()
+        grandchild = db.add_tag("Alice")
+        child = db.add_tag("Family")
+        top = db.add_tag("People")
+        db.set_parent_tag_by_id(grandchild, child)
+        db.set_parent_tag_by_id(child, top)
+        window.tag_view.update_tags()
+
+        model = window.tag_view.tag_model
+        tops = [model.item(row) for row in range(model.rowCount())]
+        people = next(item for item in tops if item.text() == "People")
+        assert "Family" not in [item.text() for item in tops]
+        family = people.child(0)
+        assert family.text() == "Family"
+        assert family.child(0).text() == "Alice"

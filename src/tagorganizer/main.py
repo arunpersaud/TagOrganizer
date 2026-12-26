@@ -555,7 +555,7 @@ class MainWindow(QMainWindow):
         self.grid.show_images(items)
 
         if filters != self.filters:
-            dates, _ = db.get_times_and_location_from_images(filters)
+            dates = db.get_dates(filters)
 
             self.timeline.plot_histogram(dates)
             self.map.set_locations(db.get_locations_for_filter(filters))

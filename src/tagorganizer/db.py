@@ -1124,6 +1124,20 @@ def get_times_and_location_from_images(filters: Filters | None = None) -> list:
         return dates, coords
 
 
+def get_dates(filters: Filters | None = None) -> list[datetime]:
+    """The dates of the items a filter matches, for the timeline histogram.
+
+    Only the one column, only the dated rows, and in no particular order: a
+    histogram needs none of the rest, and sorting a whole library to bin it
+    was most of the cost of every filter change.
+    """
+    with new_session() as session:
+        query = select(Item.date).where(Item.date != sa.null())
+        if filters:
+            query = filter_query(query, filters, session)
+        return list(session.exec(query).all())
+
+
 def get_locations_for_filter(
     filters: Filters | None = None,
 ) -> list[tuple[int, float, float]]:

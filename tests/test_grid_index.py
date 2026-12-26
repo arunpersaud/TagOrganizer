@@ -459,15 +459,26 @@ class _PreloadRecorder:
 
         self.full = []
         self.sizes = []
+        self.queries = 0
+        self.query_seconds = 0.0
+        self.count = 1
         self.items = [Item(id=1, uri="/photos/a.jpg")]
         self.grid_module = grid_module
+
+        def query(*args):
+            import time
+
+            self.queries += 1
+            time.sleep(self.query_seconds)
+            return self.items
+
         monkeypatch.setattr(
             grid_module,
             "db",
             SimpleNamespace(
-                get_number_of_items=lambda filters: 1,
-                get_images=lambda page, filters: self.items,
-                get_image_range=lambda start, count, filters: self.items,
+                get_number_of_items=lambda filters: query() and self.count,
+                get_images=lambda page, filters: query(),
+                get_image_range=lambda start, count, filters: query(),
             ),
         )
         monkeypatch.setattr(
@@ -486,6 +497,7 @@ class _PreloadRecorder:
     def reset(self):
         self.full.clear()
         self.sizes.clear()
+        self.queries = 0
 
 
 def _preloading_grid(recorder_filters, profile):
@@ -498,7 +510,6 @@ def _preloading_grid(recorder_filters, profile):
         N=25,
         widgets=[],
         _last_preload_position=None,
-        _preload_complete=False,
     )
     grid.main = SimpleNamespace(
         tabs=_PreloadTabs(grid),
@@ -592,3 +603,35 @@ class TestPreloadWork:
         ImageGridWidget.preload_items(grid)
 
         assert set(recorder.sizes) == {150, 300}
+
+
+class TestPreloadCost:
+    def test_a_slow_query_does_not_make_every_tick_query_again(self, monkeypatch):
+        """A pass used to stop on a 10 ms budget and restart on the next tick,
+        so a slow filter or a deep page re-ran its queries ten times a second
+        on the GUI thread for as long as the grid was open."""
+        from tagorganizer.widgets import image_grid_widget
+
+        recorder = _PreloadRecorder(monkeypatch, image_grid_widget)
+        recorder.query_seconds = 0.02
+        grid = _preloading_grid(None, "A")
+        grid.page = 40
+
+        ImageGridWidget.preload_items(grid)
+        recorder.reset()
+        ImageGridWidget.preload_items(grid)
+
+        assert recorder.queries == 0
+
+    def test_a_pass_costs_two_queries(self, monkeypatch):
+        """One ranged query for the thumbnail pages, one for the full files."""
+        from tagorganizer.widgets import image_grid_widget
+
+        recorder = _PreloadRecorder(monkeypatch, image_grid_widget)
+        recorder.count = 10_000
+        grid = _preloading_grid(None, "A")
+        grid.page = 40
+
+        ImageGridWidget.preload_items(grid)
+
+        assert recorder.queries == 2

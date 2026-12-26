@@ -19,7 +19,6 @@ along with TagOrganizer. If not, see <https://www.gnu.org/licenses/>.
 """
 
 from functools import wraps
-import time
 
 from qtpy.QtWidgets import QWidget, QGridLayout
 from qtpy.QtCore import QTimer
@@ -49,10 +48,8 @@ class ImageGridWidget(QWidget):
         self.preloader = QTimer()
         self.preloader.timeout.connect(self.preload_items)
         self.preloader.start(100)
-        # (page, highlight) the preloader last worked on, and whether that
-        # pass finished rather than stopping on its time budget.
+        # What the preloader last worked on; a pass is done once per position.
         self._last_preload_position = None
-        self._preload_complete = False
 
     @staticmethod
     def _get_widget_index(highlight, N, widget_count):
@@ -282,51 +279,34 @@ class ImageGridWidget(QWidget):
         # position, and that collection's neighbours never got warmed.
         position = (self.page, self.highlight, self.main.config.profile, filters)
 
-        # Skip only when the previous pass for this position ran to
-        # completion. A pass that stopped on the time budget still has work
-        # left, so it has to be resumed on the next tick rather than skipped.
-        if position == self._last_preload_position and self._preload_complete:
+        # One pass per position. Everything below only hands work to the
+        # decoders' pools, which drop a request they already hold, so a pass
+        # always finishes. It used to stop on a 10 ms budget and start over
+        # from the first page on the next tick, so a filter or a page deep in
+        # the library whose query took longer than the budget never finished:
+        # the timer re-ran the same queries on the GUI thread ten times a
+        # second for as long as the grid stayed open.
+        if position == self._last_preload_position:
             return
+        self._last_preload_position = position
 
-        if position != self._last_preload_position:
-            self._last_preload_position = position
-            self._preload_complete = False
-
-        start = time.time()
-        budget = 0.01  # 10 ms budget (mostly DB queries now, decode is async)
-
-        N = db.get_number_of_items(filters)
         loader = get_thumbnail_loader()
         sizes = ImageGridWidget.preload_sizes(self.widgets)
 
-        # thumbnails +- 2 pages, handed to the pool rather than decoded here.
-        # The worker writes the disk cache entry, so this is worth doing even
-        # though nothing displays the result: the tile that eventually shows
-        # this item finds the thumbnail already on disk. The loader drops
-        # requests it is already working on, so re-offering the same pages on
-        # every tick costs nothing.
-        for i in range(self.page - 2, self.page + 3):
-            if i < 0:
-                continue
-            if i > N // self.N:
-                continue
-            items = db.get_images(i, filters)
-            for item in items:
-                # Submit to thread pool but don't block waiting for result
-                for size in sizes:
-                    loader.load(item, size, self.main.config.photos)
-                if time.time() - start > budget:
-                    return
+        # Thumbnails for two pages either side, in one ranged query rather
+        # than one per page, and with no count first: a range past the end
+        # simply comes back short. The worker writes the disk cache entry, so
+        # this is worth doing even though nothing displays the result: the tile
+        # that eventually shows this item finds the thumbnail already on disk.
+        first = max(self.page - 2, 0) * self.N
+        last = (self.page + 3) * self.N
+        for item in db.get_image_range(first, last - first, filters):
+            for size in sizes:
+                loader.load(item, size, self.main.config.photos)
 
-        # full files +- 5 from current image. One ranged query, not eleven
-        # single-row ones: each of those opens its own session and sorts the
-        # whole table, which costs more than this method's entire budget. The
+        # Full files +- 5 from current image, again in one ranged query. The
         # decodes run on the full-image loader's pool: decoding a 12 MP photo
         # takes long enough to stall the window if it happens here.
         full_images = get_full_image_loader()
         for item in db.get_image_range(self.highlight - 5, 11, filters):
             full_images.warm(str(item.uri))
-            if time.time() - start > budget:
-                return
-
-        self._preload_complete = True

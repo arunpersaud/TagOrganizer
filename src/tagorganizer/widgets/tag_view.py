@@ -210,22 +210,23 @@ class TagView(QTreeView):
 
         tags = db.get_all_tags()
 
-        out = []
+        rows = {}
         for t in tags:
             tmp = QStandardItem(t.name)
             tmp.setEditable(False)
             tmp.setData(t.id)
-            out.append((tmp, t))
+            rows[t.id] = tmp
 
-        # set up the hierachy
-        for tmp, t in out:
-            if t.parent_id is None:
-                self.tag_model.appendRow(tmp)
+        # Set up the hierarchy. Parents are found by id in the dict: searching
+        # the list for each tag's parent made this quadratic in the number of
+        # tags, and it runs on every tag change. A tag whose parent is gone is
+        # shown at the top rather than dropped from the tree.
+        for t in tags:
+            parent = rows.get(t.parent_id) if t.parent_id is not None else None
+            if parent is None:
+                self.tag_model.appendRow(rows[t.id])
             else:
-                for a, b in out:
-                    if b.id == t.parent_id:
-                        a.appendRow(tmp)
-                        break
+                parent.appendRow(rows[t.id])
 
         for tag in RESERVED_TAGS:
             self.add_tag(tag, background=Qt.lightGray)
