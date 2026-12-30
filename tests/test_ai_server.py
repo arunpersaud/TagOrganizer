@@ -1,6 +1,7 @@
 """The MCP server: access levels, the tools, and the HTTP gate in front of them."""
 
 import asyncio
+import json
 import os
 import stat
 from pathlib import Path
@@ -75,7 +76,7 @@ class TestAccessLevels:
         server, _, _, _ = setup
         result = call(server, "query_items", {"query": {"media": "video"}})
         assert not result.is_error
-        assert '"total": 1' in text(result)
+        assert json.loads(text(result))["total"] == 1
 
     def test_a_change_is_refused_read_only(self, setup):
         server, _, _, ids = setup
@@ -219,7 +220,7 @@ class TestHttp:
 
         result = asyncio.run(run())
         assert not result.is_error
-        assert '"items": 3' in text(result)
+        assert json.loads(text(result))["items"] == 3
 
     def test_a_taken_port_falls_back_to_a_free_one(self, setup, running):
         server, _, _, _ = setup
